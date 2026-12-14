@@ -6,6 +6,7 @@ export interface Project {
   category: string;
   desc: string;
   source: string;
+  poster?: string;
   hasVideo: boolean;
   color: string;
   liveUrl?: string;
@@ -21,4 +22,6 @@ export interface Project {
 export interface ProjectShowcaseProps {
   projects: Project[];
   activeIndex: number;
+  shouldLoadVideos: boolean;
+  isSectionInView: boolean;
 }

@@ -2,21 +2,24 @@
 
 import { useEffect, useRef } from 'react';
 import Image from 'next/image';
-import { IconType } from 'react-icons';
 
-import { Project, ProjectShowcaseProps } from '@/types/projects';
+import { ProjectShowcaseProps } from '@/types/projects';
 
 export default function ProjectShowcase({
   projects,
   activeIndex,
+  shouldLoadVideos,
+  isSectionInView,
 }: ProjectShowcaseProps) {
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
 
   useEffect(() => {
+    if (!shouldLoadVideos) return;
+
     videoRefs.current.forEach((video, index) => {
       if (!video) return;
 
-      if (index === activeIndex) {
+      if (isSectionInView && index === activeIndex) {
         const playPromise = video.play();
         if (playPromise !== undefined) {
           playPromise.catch(() => {
@@ -26,10 +29,12 @@ export default function ProjectShowcase({
         }
       } else {
         video.pause();
-        video.currentTime = 0;
+        if (index !== activeIndex) {
+          video.currentTime = 0;
+        }
       }
     });
-  }, [activeIndex]);
+  }, [activeIndex, isSectionInView, shouldLoadVideos]);
 
   return (
     <div className="w-full h-screen flex items-center justify-center p-4 lg:p-8">
@@ -75,32 +80,44 @@ export default function ProjectShowcase({
                   }`}
                 >
                   {project.hasVideo ? (
-                    <video
-                      ref={(el) => {
-                        videoRefs.current[index] = el;
-                      }}
-                      muted
-                      playsInline
-                      loop
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                      aria-label={`Preview video for ${project.title}`}
-                      tabIndex={isActive ? 0 : -1}
-                    >
-                      <source
-                        src={project.source.replace('.mp4', '.webm')}
-                        type="video/webm"
+                    shouldLoadVideos ? (
+                      <video
+                        ref={(el) => {
+                          videoRefs.current[index] = el;
+                        }}
+                        muted
+                        playsInline
+                        loop
+                        preload="none"
+                        poster={project.poster}
+                        className="w-full h-full object-cover"
+                        aria-label={`Preview video for ${project.title}`}
+                        tabIndex={isActive ? 0 : -1}
+                      >
+                        <source
+                          src={project.source.replace('.mp4', '.webm')}
+                          type="video/webm"
+                        />
+                        <source src={project.source} type="video/mp4" />
+                      </video>
+                    ) : project.poster ? (
+                      <Image
+                        src={project.poster}
+                        alt={`Preview image for ${project.title}`}
+                        fill
+                        loading="lazy"
+                        className="object-cover"
+                        sizes="(min-width: 1024px) 50vw, 1px"
                       />
-                      <source src={project.source} type="video/mp4" />
-                    </video>
+                    ) : null
                   ) : (
                     <Image
                       src={project.source}
                       alt={`Preview image for ${project.title}`}
                       fill
+                      loading="lazy"
                       className="object-cover"
-                      sizes="(max-width: 1200px) 100vw, 80vw"
-                      priority={index === 0}
+                      sizes="(min-width: 1024px) 50vw, 100vw"
                     />
                   )}
                   <div
