@@ -21,55 +21,101 @@ import {
 } from 'react-icons/si';
 import ProjectShowcase from './ProjectShowcase';
 import { trackEvent } from '@/lib/analytics';
+import { Project } from '@/types/projects';
 
-const MobileVideoCard = memo<{ src: string; title: string }>(
-  ({ src, title }) => {
-    const videoRef = useRef<HTMLVideoElement>(null);
+const MobileVideoCard = memo<{
+  src: string;
+  poster?: string;
+  title: string;
+  enabled: boolean;
+}>(({ src, poster, title, enabled }) => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+  const [isInView, setIsInView] = useState(false);
 
-    useEffect(() => {
-      const video = videoRef.current;
-      if (!video) return;
+  useEffect(() => {
+    if (!enabled) return;
 
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting) {
-            video.play().catch(() => {});
-          } else {
-            video.pause();
-          }
-        },
-        { threshold: 0.1 },
-      );
+    const el = wrapperRef.current;
+    if (!el) return;
 
-      observer.observe(video);
-
-      return () => observer.disconnect();
-    }, []);
-
-    return (
-      <video
-        ref={videoRef}
-        muted
-        playsInline
-        loop
-        preload="metadata"
-        style={{ width: '100%', height: 'auto' }}
-        aria-label={`Preview video for ${title}`}
-      >
-        <source src={src} type="video/mp4" />
-      </video>
+    const loadObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoad(true);
+          loadObserver.disconnect();
+        }
+      },
+      { rootMargin: '200px 0px', threshold: 0 },
     );
-  },
-);
+
+    const playObserver = new IntersectionObserver(
+      ([entry]) => {
+        setIsInView(entry.isIntersecting);
+      },
+      { threshold: 0.1 },
+    );
+
+    loadObserver.observe(el);
+    playObserver.observe(el);
+
+    return () => {
+      loadObserver.disconnect();
+      playObserver.disconnect();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !shouldLoad) return;
+
+    if (isInView) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }, [isInView, shouldLoad]);
+
+  return (
+    <div ref={wrapperRef} className="relative w-full h-full">
+      {enabled && shouldLoad ? (
+        <video
+          ref={videoRef}
+          muted
+          playsInline
+          loop
+          preload="none"
+          poster={poster}
+          className="w-full h-full object-cover"
+          aria-label={`Preview video for ${title}`}
+        >
+          <source src={src.replace('.mp4', '.webm')} type="video/webm" />
+          <source src={src} type="video/mp4" />
+        </video>
+      ) : poster ? (
+        <Image
+          src={poster}
+          alt={`Preview of ${title}`}
+          fill
+          loading="lazy"
+          className="object-cover"
+          sizes="(max-width: 1023px) 100vw, 1px"
+        />
+      ) : null}
+    </div>
+  );
+});
 MobileVideoCard.displayName = 'MobileVideoCard';
 
-const PROJECTS_DATA = [
+const PROJECTS_DATA: Project[] = [
   {
     id: '01',
     title: 'SkyTrack',
     category: 'Next.js / Recharts',
     desc: 'Real-time telemetry dashboard implementing "Dead Reckoning" algorithms to simulate live aircraft altitude, reducing API polling by 90% while rendering geodesic flight paths via Leaflet.',
     source: '/videos/skytrack.mp4',
+    poster: '/images/projects/skytrack-poster.webp',
     hasVideo: true,
     color: '#4f46e5',
     stack: [
@@ -86,6 +132,7 @@ const PROJECTS_DATA = [
     category: 'React / React Router v7',
     desc: 'Serverless AI platform built on Puter.js ecosystem, featuring client-side PDF-to-Canvas rendering and LLM-based document analysis with persistent Key-Value storage.',
     source: '/videos/resume-analyzer.mp4',
+    poster: '/images/projects/resume-analyzer-poster.webp',
     hasVideo: true,
     color: '#ea580c',
     stack: [
@@ -102,6 +149,7 @@ const PROJECTS_DATA = [
     category: 'n8n/ Ollama',
     desc: 'Autonomous financial agent orchestrated via n8n & Docker, leveraging local LLMs (Ollama) to process sensitive market data without external API dependencies.',
     source: '/videos/n8n.mp4',
+    poster: '/images/projects/n8n-poster.webp',
     hasVideo: true,
     color: '#10b981',
     stack: [
@@ -121,6 +169,7 @@ const PROJECTS_DATA = [
     category: 'Framer / Tailwind',
     desc: 'High-performance product showcase using React Three Fiber, featuring optimized shader materials and scroll-driven GSAP animations.',
     source: '/videos/macbook-landing.mp4',
+    poster: '/images/projects/macbook-landing-poster.webp',
     hasVideo: true,
     color: '#06b6d4',
     stack: [
@@ -140,65 +189,114 @@ export default function Projects() {
   const rightColumnRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const [hasSectionEntered, setHasSectionEntered] = useState(false);
+  const [isSectionInView, setIsSectionInView] = useState(false);
 
   useEffect(() => {
-    const ctx = gsap.context(() => {
-      ScrollTrigger.matchMedia({
-        '(min-width: 1024px)': function () {
-          ScrollTrigger.create({
-            trigger: desktopWrapperRef.current,
-            start: 'top top',
-            end: 'bottom bottom',
-            pin: rightColumnRef.current,
-            pinSpacing: false,
-          });
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const updateMatch = () => setIsDesktop(mq.matches);
+    updateMatch();
 
-          ScrollTrigger.create({
-            trigger: desktopWrapperRef.current,
-            start: 'top top',
-            end: 'bottom bottom',
-            pin: titleRef.current,
-            pinSpacing: false,
-          });
+    mq.addEventListener('change', updateMatch);
+    return () => mq.removeEventListener('change', updateMatch);
+  }, []);
 
-          const textSections = gsap.utils.toArray<HTMLElement>(
-            '.project-text-section',
-          );
-          textSections.forEach((section, i) => {
-            ScrollTrigger.create({
-              trigger: section,
-              start: 'top center',
-              end: 'bottom center',
-              onEnter: () => setActiveIndex(i),
-              onEnterBack: () => setActiveIndex(i),
-            });
+  useEffect(() => {
+    const section = containerRef.current;
+    if (!section) return;
+
+    const loadObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setHasSectionEntered(true);
+          loadObserver.disconnect();
+        }
+      },
+      { rootMargin: '250px 0px', threshold: 0 },
+    );
+
+    const viewObserver = new IntersectionObserver(
+      ([entry]) => {
+        setIsSectionInView(entry.isIntersecting);
+      },
+      { threshold: 0.05 },
+    );
+
+    loadObserver.observe(section);
+    viewObserver.observe(section);
+
+    return () => {
+      loadObserver.disconnect();
+      viewObserver.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const mm = gsap.matchMedia();
+
+    mm.add(
+      '(min-width: 1024px)',
+      () => {
+        ScrollTrigger.create({
+          trigger: desktopWrapperRef.current,
+          start: 'top top',
+          end: 'bottom bottom',
+          pin: rightColumnRef.current,
+          pinSpacing: false,
+        });
+
+        ScrollTrigger.create({
+          trigger: desktopWrapperRef.current,
+          start: 'top top',
+          end: 'bottom bottom',
+          pin: titleRef.current,
+          pinSpacing: false,
+        });
+
+        const textSections = gsap.utils.toArray<HTMLElement>(
+          '.project-text-section',
+        );
+        textSections.forEach((section, i) => {
+          ScrollTrigger.create({
+            trigger: section,
+            start: 'top center',
+            end: 'bottom center',
+            onEnter: () => setActiveIndex(i),
+            onEnterBack: () => setActiveIndex(i),
           });
-        },
-        '(max-width: 1023px)': function () {
-          const mobileCards = gsap.utils.toArray<HTMLElement>(
-            '.mobile-project-card',
-          );
-          mobileCards.forEach((card) => {
-            gsap.fromTo(
-              card,
-              { y: 30, opacity: 0 },
-              {
-                y: 0,
-                opacity: 1,
-                duration: 0.6,
-                ease: 'power2.out',
-                scrollTrigger: {
-                  trigger: card,
-                  start: 'top 85%',
-                },
+        });
+      },
+      containerRef,
+    );
+
+    mm.add(
+      '(max-width: 1023px)',
+      () => {
+        const mobileCards = gsap.utils.toArray<HTMLElement>(
+          '.mobile-project-card',
+        );
+        mobileCards.forEach((card) => {
+          gsap.fromTo(
+            card,
+            { y: 30, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.6,
+              ease: 'power2.out',
+              scrollTrigger: {
+                trigger: card,
+                start: 'top 85%',
               },
-            );
-          });
-        },
-      });
-    }, containerRef);
+            },
+          );
+        });
+      },
+      containerRef,
+    );
 
-    return () => ctx.revert();
+    return () => mm.revert();
   }, []);
 
   return (
@@ -284,7 +382,6 @@ export default function Projects() {
                       >
                         <tech.icon size={20} aria-hidden="true" />
 
-                        {}
                         <div className="absolute -top-10 left-1/2 -translate-x-1/2 px-3 py-1.5 bg-white/10 backdrop-blur-md border border-white/20 rounded-lg text-[10px] uppercase tracking-wider font-bold text-white opacity-0 group-hover:opacity-100 transform scale-90 group-hover:scale-100 transition-all duration-300 pointer-events-none whitespace-nowrap z-20 shadow-xl">
                           {tech.name}
                           <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-white/20"></div>
@@ -386,12 +483,13 @@ export default function Projects() {
           })}
         </div>
 
-        <div
-          ref={rightColumnRef}
-          className="w-1/2 h-screen sticky top-0"
-          aria-hidden="true"
-        >
-          <ProjectShowcase projects={PROJECTS_DATA} activeIndex={activeIndex} />
+        <div ref={rightColumnRef} className="w-1/2 h-screen" aria-hidden="true">
+          <ProjectShowcase
+            projects={PROJECTS_DATA}
+            activeIndex={activeIndex}
+            shouldLoadVideos={isDesktop === true && hasSectionEntered}
+            isSectionInView={isSectionInView}
+          />
         </div>
       </div>
 
@@ -414,12 +512,19 @@ export default function Projects() {
             >
               <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/10 bg-[#111] shadow-lg">
                 {project.hasVideo ? (
-                  <MobileVideoCard src={project.source} title={project.title} />
+                  <MobileVideoCard
+                    src={project.source}
+                    poster={project.poster}
+                    title={project.title}
+                    enabled={isDesktop === false}
+                  />
                 ) : (
                   <Image
                     src={project.source}
                     alt={`Screenshot of ${project.title}`}
                     fill
+                    loading="lazy"
+                    sizes="(max-width: 1023px) 100vw, 1px"
                     className="object-cover"
                   />
                 )}

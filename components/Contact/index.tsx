@@ -118,6 +118,7 @@ function SubmitButton({
           <Image
             src={mailSending}
             alt="Sending..."
+            unoptimized
             className="h-12 w-auto object-contain"
           />
         </span>
@@ -150,12 +151,16 @@ function SubmitButton({
 export default function Contact() {
   const containerRef = useRef<HTMLElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const [showSuccess, setShowSuccess] = useState(false);
+  const [dismissedAt, setDismissedAt] = useState<number | null>(null);
 
   const [state, formAction, isPending] = useActionState(sendEmail, {
     success: false,
     message: '',
   });
+
+  const showSuccess = Boolean(
+    state.success && state.submittedAt && dismissedAt !== state.submittedAt,
+  );
 
   useGSAP(
     () => {
@@ -218,19 +223,25 @@ export default function Contact() {
   };
 
   useEffect(() => {
-    if (state.success && formRef.current) {
+    if (!state.success || !state.submittedAt) return;
+
+    if (formRef.current) {
       formRef.current.reset();
-      trackEvent('contact_message_sent', { success: true });
-
-      setShowSuccess(true);
-
-      const timer = setTimeout(() => {
-        setShowSuccess(false);
-      }, 1000);
-
-      return () => clearTimeout(timer);
+      const lines = formRef.current.querySelectorAll('.input-line');
+      if (lines.length > 0) {
+        gsap.set(lines, { scaleX: 0 });
+      }
     }
-  }, [state.success]);
+
+    trackEvent('contact_message_sent', { success: true });
+
+    const submittedAt = state.submittedAt;
+    const timer = setTimeout(() => {
+      setDismissedAt(submittedAt);
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [state.success, state.submittedAt]);
 
   return (
     <section
@@ -247,7 +258,7 @@ export default function Contact() {
         <div className="space-y-8">
           <h2 className="contact-title text-5xl md:text-8xl font-bold md:leading-32 leading-normal">
             <span className="block bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">
-              Let's start
+              Let&apos;s start
             </span>
             <span className="block text-white">a project</span>
             <span className="block bg-gradient-to-r from-white/60 to-white bg-clip-text text-transparent">
@@ -256,8 +267,8 @@ export default function Contact() {
           </h2>
           <div className="contact-form-item text-white/60 text-xl max-w-md">
             <p>
-              Have an idea? I'd love to help you bring it to life. Send me a
-              message and let's discuss.
+              Have an idea? I&apos;d love to help you bring it to life. Send me
+              a message and let&apos;s discuss.
             </p>
           </div>
         </div>
@@ -269,7 +280,7 @@ export default function Contact() {
                 htmlFor="name"
                 className="block text-sm text-white/50 mb-2 font-mono uppercase tracking-wider"
               >
-                What's your name?
+                What&apos;s your name?
               </label>
               <input
                 type="text"

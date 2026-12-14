@@ -1,43 +1,47 @@
 'use client';
+
 import { useRef, useLayoutEffect } from 'react';
-import { gsap, ScrollTrigger } from '@/lib/gsap';
+import { gsap } from '@/lib/gsap';
 import { FaFolderOpen, FaUser, FaEnvelope } from 'react-icons/fa';
 import { trackEvent } from '@/lib/analytics';
 
-export default function Navbar() {
-  const navRef = useRef(null);
-  const containerRef = useRef(null);
+const MENU_ITEMS = [
+  { name: 'About', icon: <FaUser aria-hidden="true" />, href: '#about' },
+  {
+    name: 'Projects',
+    icon: <FaFolderOpen aria-hidden="true" />,
+    href: '#projects',
+  },
+  {
+    name: 'Contact',
+    icon: <FaEnvelope aria-hidden="true" />,
+    href: '#contact',
+  },
+];
 
-  const menuItems = [
-    { name: 'About', icon: <FaUser aria-hidden="true" />, href: '#about' },
-    {
-      name: 'Projects',
-      icon: <FaFolderOpen aria-hidden="true" />,
-      href: '#projects',
-    },
-    {
-      name: 'Contact',
-      icon: <FaEnvelope aria-hidden="true" />,
-      href: '#contact',
-    },
-  ];
+export default function Navbar() {
+  const navRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl) return;
+
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({
         onReverseComplete: () => {
-          gsap.set(navRef.current, { clearProps: 'all' });
+          gsap.set(navEl, { clearProps: 'all' });
         },
         scrollTrigger: {
           trigger: document.body,
           start: 'top top-=20%',
           end: 'top top-=200',
           toggleActions: 'play none none reverse',
+          invalidateOnRefresh: true,
         },
       });
 
       tl.to(
-        navRef.current,
+        navEl,
         {
           width: '60px',
           height: '60px',
@@ -60,17 +64,17 @@ export default function Navbar() {
           'shrink',
         )
         .to(
-          navRef.current,
+          navEl,
           {
-            bottom: '30px',
             y: '85dvh',
+            force3D: true,
             duration: 0.3,
             ease: 'sine.inOut',
           },
           'drop',
         )
         .to(
-          navRef.current,
+          navEl,
           {
             width: '200px',
             height: '60px',
@@ -87,6 +91,7 @@ export default function Navbar() {
             display: 'block',
             opacity: 1,
             scale: 1,
+            force3D: true,
             duration: 0.3,
             stagger: 0.1,
           },
@@ -114,9 +119,9 @@ export default function Navbar() {
           <div className="nav-logo">EH</div>
         </a>
 
-        <ul ref={containerRef}>
-          {menuItems.map((item, index) => (
-            <li key={index}>
+        <ul>
+          {MENU_ITEMS.map((item) => (
+            <li key={item.name}>
               <a
                 href={item.href}
                 aria-label={item.name}
