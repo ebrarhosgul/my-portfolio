@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { gsap } from '@/lib/gsap';
 import { FaCamera, FaMapMarkerAlt, FaEnvelope } from 'react-icons/fa';
-import LightRays from './LightRays';
 import ShinyText from './ShinyText';
 import TechStack from './TechStack';
 import Image from 'next/image';
@@ -11,6 +11,10 @@ import { trackEvent } from '@/lib/analytics';
 import profileCutout from '@/assets/images/profile-cutout.png';
 import worldMap from '@/assets/images/world-map.png';
 import photo from '@/assets/images/photo.jpeg';
+
+const LightRays = dynamic(() => import('./LightRays'), {
+  ssr: false,
+});
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
@@ -26,26 +30,73 @@ const Card = ({ children, className = '', ...props }: CardProps) => (
   </div>
 );
 
+const formatIstanbulTime = () =>
+  new Date().toLocaleTimeString('en-US', {
+    timeZone: 'Europe/Istanbul',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
 const CurrentTime = () => {
   const [time, setTime] = useState('');
+  const elRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setTime(
-        now.toLocaleTimeString('en-US', {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false,
-        }),
-      );
+    const el = elRef.current;
+    if (!el) return;
+
+    const desktopQuery = window.matchMedia('(min-width: 768px)');
+    let isDesktop = desktopQuery.matches;
+    let isInView = false;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
+    const stopTimer = () => {
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
     };
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
+
+    const syncTimer = () => {
+      if (isDesktop && isInView) {
+        setTime(formatIstanbulTime());
+        if (intervalId === null) {
+          intervalId = setInterval(() => {
+            setTime(formatIstanbulTime());
+          }, 60_000);
+        }
+      } else {
+        stopTimer();
+      }
+    };
+
+    const handleMediaChange = (e: MediaQueryListEvent) => {
+      isDesktop = e.matches;
+      syncTimer();
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isInView = entry.isIntersecting;
+        syncTimer();
+      },
+      { threshold: 0 },
+    );
+
+    desktopQuery.addEventListener('change', handleMediaChange);
+    observer.observe(el);
+
+    return () => {
+      stopTimer();
+      desktopQuery.removeEventListener('change', handleMediaChange);
+      observer.disconnect();
+    };
   }, []);
 
   return (
     <div
+      ref={elRef}
       className="font-mono text-xs text-blue-200/90 mt-1"
       aria-label={`Current time in Istanbul: ${time}`}
     >
@@ -57,23 +108,61 @@ const CurrentTime = () => {
 const About = () => {
   const sectionRef = useRef<HTMLElement>(null);
   const lightRef = useRef<HTMLDivElement>(null);
+  const [shouldMountRays, setShouldMountRays] = useState(false);
 
   useEffect(() => {
-    if (lightRef.current && sectionRef.current) {
-      gsap.set(lightRef.current, { opacity: 0 });
+    const section = sectionRef.current;
+    if (!section) return;
 
-      gsap.to(lightRef.current, {
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let isNearViewport = false;
+
+    const syncRaysMount = () => {
+      setShouldMountRays(isNearViewport && !motionQuery.matches);
+    };
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          isNearViewport = true;
+          syncRaysMount();
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px 0px', threshold: 0 },
+    );
+
+    observer.observe(section);
+    motionQuery.addEventListener('change', syncRaysMount);
+
+    return () => {
+      observer.disconnect();
+      motionQuery.removeEventListener('change', syncRaysMount);
+    };
+  }, []);
+
+  useEffect(() => {
+    const lightEl = lightRef.current;
+    const sectionEl = sectionRef.current;
+    if (!lightEl || !sectionEl) return;
+
+    const ctx = gsap.context(() => {
+      gsap.set(lightEl, { opacity: 0 });
+
+      gsap.to(lightEl, {
         opacity: 1,
         duration: 0.7,
         ease: 'power1.inOut',
         scrollTrigger: {
-          trigger: sectionRef.current,
+          trigger: sectionEl,
           start: 'top center',
           end: 'bottom center',
           toggleActions: 'play reverse play reverse',
         },
       });
-    }
+    }, sectionRef);
+
+    return () => ctx.revert();
   }, []);
 
   const handleContactClick = () => {
@@ -110,17 +199,19 @@ const About = () => {
           willChange: 'opacity',
         }}
       >
-        <LightRays
-          raysOrigin="top-center"
-          raysColor="#40E0D0"
-          raysSpeed={0.2}
-          lightSpread={3}
-          rayLength={6}
-          followMouse={false}
-          mouseInfluence={0}
-          noiseAmount={0.08}
-          distortion={0.05}
-        />
+        {shouldMountRays && (
+          <LightRays
+            raysOrigin="top-center"
+            raysColor="#40E0D0"
+            raysSpeed={0.2}
+            lightSpread={3}
+            rayLength={6}
+            followMouse={false}
+            mouseInfluence={0}
+            noiseAmount={0.08}
+            distortion={0.05}
+          />
+        )}
       </div>
 
       <div className="mb-12 text-center max-w-3xl relative z-10">
@@ -169,6 +260,7 @@ const About = () => {
             src={worldMap}
             alt="World Map"
             fill
+            sizes="(min-width: 1024px) 260px, (min-width: 768px) 25vw, 1px"
             placeholder="blur"
             className="absolute inset-0 object-cover object-center opacity-40 filter invert-[0.1]"
             aria-hidden="true"
@@ -213,6 +305,7 @@ const About = () => {
           <Image
             src={profileCutout}
             alt="Portrait of Ebrar Hosgul"
+            sizes="(min-width: 1024px) 440px, (min-width: 768px) 45vw, 90vw"
             placeholder="blur"
             className="absolute bottom-[-70px] left-1/2 -translate-x-1/2 w-[90%] md:w-[85%] h-auto object-cover object-bottom transition-transform duration-700 ease-out group-hover:scale-105 z-10"
           />
@@ -258,6 +351,7 @@ const About = () => {
             src={photo}
             alt="Architecture Photography"
             fill
+            sizes="(min-width: 1024px) 260px, (min-width: 768px) 25vw, 1px"
             placeholder="blur"
             className="absolute inset-0 object-cover opacity-50 group-hover:opacity-100 transition-all duration-700 filter grayscale group-hover:grayscale-0 scale-110 group-hover:scale-100"
             style={{ objectPosition: 'center 100%' }}
@@ -300,7 +394,7 @@ const About = () => {
               Get in touch
             </p>
             <p className="text-[10px] text-neutral-400 mt-1">
-              Let's build something
+              Let&apos;s build something
             </p>
           </div>
         </Card>
