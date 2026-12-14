@@ -1,9 +1,8 @@
 import { memo } from 'react';
-import { SKILLS } from './constants';
 
 import { SkillTextProps } from '@/types/skills';
 
-export const SkillText = memo<SkillTextProps>(({ skill, index, isRight }) => {
+export const SkillText = memo<SkillTextProps>(({ skill, isRight }) => {
   return (
     <div
       className={`skill-text-group absolute top-1/2 -translate-y-1/2 flex flex-col justify-center ${
@@ -49,7 +48,6 @@ export const BackgroundElements = memo(() => {
       aria-hidden="true"
     >
       <div className="ambient-light absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full md:w-[120vw] md:h-[120vw] rounded-full blur-[120px] opacity-0"></div>
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10 mix-blend-overlay"></div>
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#050505_90%)]"></div>
     </div>
   );

@@ -8,7 +8,7 @@ const SkillCard = memo<SkillCardProps>(({ skill, index }) => {
 
   return (
     <div
-      className={`skill-card opacity-0 will-change-transform`}
+      className="skill-card opacity-0 will-change-transform"
       data-index={index}
       data-direction={isFromRight ? 'right' : 'left'}
     >
@@ -79,7 +79,6 @@ export default function SkillsManifestoMobile() {
       className="relative w-full h-max bg-[#050505] py-20 px-6 pb-24 overflow-hidden z-10"
     >
       <div className="absolute inset-0 pointer-events-none z-0">
-        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-10 mix-blend-overlay"></div>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_0%,#050505_90%)]"></div>
       </div>
 

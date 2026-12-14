@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import { GoogleAnalytics } from '@next/third-parties/google';
 import { DM_Sans, Fugaz_One } from 'next/font/google';
+import DeferredAnalytics from '@/components/DeferredAnalytics';
 import './globals.css';
 
 const dmSans = DM_Sans({
@@ -95,6 +95,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const gaId = process.env.NEXT_PUBLIC_GA_ID;
+
   return (
     <html lang="en">
       <head>
@@ -116,9 +118,8 @@ export default function RootLayout({
 
       <body className={`${dmSans.variable} ${fugazOne.variable} antialiased`}>
         <main>{children}</main>
+        {gaId ? <DeferredAnalytics gaId={gaId} /> : null}
       </body>
-
-      <GoogleAnalytics gaId={process.env.NEXT_PUBLIC_GA_ID || ''} />
     </html>
   );
 }
