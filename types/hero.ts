@@ -25,4 +25,5 @@ export interface BeamsProps {
   noiseIntensity?: number;
   scale?: number;
   rotation?: number;
+  onReady?: () => void;
 }

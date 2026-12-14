@@ -1,3 +1,5 @@
+'use client';
+
 import {
   forwardRef,
   useImperativeHandle,
@@ -12,17 +14,25 @@ import {
 import * as THREE from 'three';
 
 import { Canvas, useFrame } from '@react-three/fiber';
-import { PerspectiveCamera } from '@react-three/drei';
 import { degToRad } from 'three/src/math/MathUtils.js';
 
 import './Beams.css';
 
 import {
-  UniformValue,
   ExtendMaterialConfig,
   ShaderWithDefines,
   BeamsProps,
 } from '@/types/hero';
+
+function createSeededRandom(seed: number) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function extendMaterial<T extends THREE.Material = THREE.Material>(
   BaseMaterial: new (params?: THREE.MaterialParameters) => T,
@@ -53,6 +63,8 @@ function extendMaterial<T extends THREE.Material = THREE.Material>(
   if ('envMap' in defaults) uniforms.envMap.value = defaults.envMap;
   if ('envMapIntensity' in defaults)
     uniforms.envMapIntensity.value = defaults.envMapIntensity;
+
+  defaults.dispose();
 
   Object.entries(cfg.uniforms ?? {}).forEach(([key, u]) => {
     uniforms[key] =
@@ -85,7 +97,7 @@ function extendMaterial<T extends THREE.Material = THREE.Material>(
 
 const CanvasWrapper: FC<{ children: ReactNode }> = ({ children }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [isInView, setIsInView] = useState(false);
+  const [isInView, setIsInView] = useState(true);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -113,6 +125,7 @@ const CanvasWrapper: FC<{ children: ReactNode }> = ({ children }) => {
       <Canvas
         dpr={[1, 1.5]}
         frameloop={isInView ? 'always' : 'never'}
+        camera={{ position: [0, 0, 20], fov: 30 }}
         className="beams-container"
         gl={{ powerPreference: 'high-performance', antialias: false }}
       >
@@ -216,6 +229,7 @@ const Beams: FC<BeamsProps> = ({
   noiseIntensity = 1.75,
   scale = 0.2,
   rotation = 0,
+  onReady,
 }) => {
   const meshRef = useRef<
     THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
@@ -278,6 +292,12 @@ const Beams: FC<BeamsProps> = ({
     [speed, noiseIntensity, scale],
   );
 
+  useEffect(() => {
+    return () => {
+      beamMaterial.dispose();
+    };
+  }, [beamMaterial]);
+
   return (
     <CanvasWrapper>
       <group rotation={[0, 0, degToRad(rotation)]}>
@@ -287,12 +307,12 @@ const Beams: FC<BeamsProps> = ({
           count={beamNumber}
           width={beamWidth}
           height={beamHeight}
+          onReady={onReady}
         />
         <DirLight color={lightColor} position={[0, 3, 10]} />
       </group>
       <ambientLight intensity={1} />
       <color attach="background" args={['#000000']} />
-      <PerspectiveCamera makeDefault position={[0, 0, 20]} fov={30} />
     </CanvasWrapper>
   );
 };
@@ -316,11 +336,12 @@ function createStackedPlanesBufferGeometry(
   let uvOffset = 0;
   const totalWidth = n * width + (n - 1) * spacing;
   const xOffsetBase = -totalWidth / 2;
+  const rand = createSeededRandom(42);
 
   for (let i = 0; i < n; i++) {
     const xOffset = xOffsetBase + i * (width + spacing);
-    const uvXOffset = Math.random() * 300;
-    const uvYOffset = Math.random() * 300;
+    const uvXOffset = rand() * 300;
+    const uvYOffset = rand() * 300;
 
     for (let j = 0; j <= heightSegments; j++) {
       const y = height * (j / heightSegments - 0.5);
@@ -361,20 +382,44 @@ const MergedPlanes = forwardRef<
     width: number;
     count: number;
     height: number;
+    onReady?: () => void;
   }
->(({ material, width, count, height }, ref) => {
+>(({ material, width, count, height, onReady }, ref) => {
   const mesh = useRef<THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>>(
     null!,
   );
+  const hasNotifiedRef = useRef(false);
+  const onReadyRef = useRef(onReady);
+
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
+
   useImperativeHandle(ref, () => mesh.current);
+
   const geometry = useMemo(
     () => createStackedPlanesBufferGeometry(count, width, height, 0, 20),
     [count, width, height],
   );
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+    };
+  }, [geometry]);
+
   useFrame((_, delta) => {
+    if (!hasNotifiedRef.current) {
+      hasNotifiedRef.current = true;
+      requestAnimationFrame(() => {
+        onReadyRef.current?.();
+      });
+      return;
+    }
     const clampedDelta = Math.min(delta, 0.1);
     mesh.current.material.uniforms.time.value += 0.1 * clampedDelta;
   });
+
   return <mesh ref={mesh} geometry={geometry} material={material} />;
 });
 MergedPlanes.displayName = 'MergedPlanes';
@@ -386,6 +431,7 @@ const PlaneNoise = forwardRef<
     width: number;
     count: number;
     height: number;
+    onReady?: () => void;
   }
 >((props, ref) => (
   <MergedPlanes
@@ -394,6 +440,7 @@ const PlaneNoise = forwardRef<
     width={props.width}
     count={props.count}
     height={props.height}
+    onReady={props.onReady}
   />
 ));
 PlaneNoise.displayName = 'PlaneNoise';
